@@ -17,17 +17,28 @@ mouse = Controller()
 # 鼠标监听器
 mouse_listener = None
 
-def execute_operation_sequence(trigger_time):
+# 循环控制
+is_looping = False
+loop_lock = threading.Lock()
+loop_thread = None
+
+def execute_operation_sequence(trigger_time=None, loop_count=None):
     """执行游戏操作序列"""
     try:
         # 计算从触发到开始执行的延迟
-        execution_start = time.time()
-        trigger_delay = execution_start - trigger_time
+        if trigger_time:
+            execution_start = time.time()
+            trigger_delay = execution_start - trigger_time
         
         start_time = time.time()
         timestamp = time.strftime('%H:%M:%S')
-        print(f"\n[{timestamp}] ========== 开始执行操作序列 ==========")
-        print(f"[{timestamp}] 触发延迟: {trigger_delay*1000:.2f}ms")
+        
+        if loop_count is not None:
+            print(f"\n[{timestamp}] ========== 循环执行 #{loop_count} ==========")
+        else:
+            print(f"\n[{timestamp}] ========== 开始执行操作序列 ==========")
+            if trigger_time:
+                print(f"[{timestamp}] 触发延迟: {trigger_delay*1000:.2f}ms")
         
         # 操作序列：两次右键 -> 一次左键
         operations = [
@@ -37,6 +48,11 @@ def execute_operation_sequence(trigger_time):
         ]
         
         for i, (name, button) in enumerate(operations, 1):
+            # 检查是否还在循环中
+            with loop_lock:
+                if loop_count is not None and not is_looping:
+                    return  # 如果循环被停止，立即退出
+            
             # 记录操作开始时间
             op_start = time.time()
             
@@ -52,33 +68,76 @@ def execute_operation_sequence(trigger_time):
                 delay = random.uniform(0.1, 0.3)
                 time.sleep(delay)
                 
-                print(f"[{timestamp}] 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms) -> 延时: {delay*1000:.2f}ms")
+                if loop_count is not None:
+                    print(f"[{timestamp}] 循环#{loop_count} 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms) -> 延时: {delay*1000:.2f}ms")
+                else:
+                    print(f"[{timestamp}] 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms) -> 延时: {delay*1000:.2f}ms")
             else:
-                print(f"[{timestamp}] 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms)")
+                if loop_count is not None:
+                    print(f"[{timestamp}] 循环#{loop_count} 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms)")
+                else:
+                    print(f"[{timestamp}] 操作 {i}: 按下{name} (耗时: {click_duration*1000:.2f}ms)")
         
         # 计算总耗时
         total_duration = time.time() - start_time
-        print(f"[{timestamp}] ========== 操作序列完成 (总耗时: {total_duration*1000:.2f}ms) ==========")
+        if loop_count is not None:
+            print(f"[{timestamp}] ========== 循环#{loop_count} 完成 (总耗时: {total_duration*1000:.2f}ms) ==========")
+        else:
+            print(f"[{timestamp}] ========== 操作序列完成 (总耗时: {total_duration*1000:.2f}ms) ==========")
         
     except Exception as e:
         print(f"[{time.strftime('%H:%M:%S')}] 操作失败: {e}")
 
+def loop_operations():
+    """循环执行操作序列"""
+    global is_looping
+    loop_count = 0
+    
+    while True:
+        with loop_lock:
+            if not is_looping:
+                break
+        
+        loop_count += 1
+        execute_operation_sequence(loop_count=loop_count)
+        
+        # 检查是否还在循环中
+        with loop_lock:
+            if not is_looping:
+                break
+        
+        # 循环之间的极短延时（10-30毫秒），让操作连续执行
+        time.sleep(random.uniform(0.01, 0.03))
+    
+    timestamp = time.strftime('%H:%M:%S')
+    print(f"\n[{timestamp}] ========== 循环已停止 (共执行 {loop_count} 次) ==========")
+
 def on_mouse_click(x, y, button, pressed):
     """鼠标点击事件处理 - 检测侧键"""
+    global is_looping, loop_thread
+    
     # 检测鼠标左侧第一个按键（通常是Button.x1）
     # 雷蛇鼠标的侧键通常是x1（第一个）和x2（第二个）
     if pressed and button == Button.x1:
-        # 记录触发时间
-        trigger_time = time.time()
-        # 在独立线程中执行操作，避免阻塞事件处理
         # 添加极小的延迟（5ms）确保事件完全处理，避免冲突
-        def delayed_execute():
-            time.sleep(0.005)  # 5毫秒延迟
-            execute_operation_sequence(trigger_time)
+        time.sleep(0.005)
         
-        thread = threading.Thread(target=delayed_execute)
-        thread.daemon = True  # 设置为守护线程
-        thread.start()
+        with loop_lock:
+            if is_looping:
+                # 如果正在循环，停止循环
+                is_looping = False
+                timestamp = time.strftime('%H:%M:%S')
+                print(f"\n[{timestamp}] ========== 检测到侧键按下，正在停止循环... ==========")
+            else:
+                # 如果未在循环，开始循环
+                is_looping = True
+                timestamp = time.strftime('%H:%M:%S')
+                print(f"\n[{timestamp}] ========== 检测到侧键按下，开始循环执行... ==========")
+                
+                # 启动循环线程
+                loop_thread = threading.Thread(target=loop_operations)
+                loop_thread.daemon = True  # 设置为守护线程
+                loop_thread.start()
 
 def main():
     """主函数"""
@@ -87,7 +146,10 @@ def main():
     print("=" * 50)
     print("鼠标侧键游戏操作模拟程序")
     print("=" * 50)
-    print("程序已启动，按下鼠标左侧第一个按键将执行：")
+    print("程序已启动，按下鼠标左侧第一个按键：")
+    print("  - 第一次按下：开始循环执行")
+    print("  - 再次按下：停止循环")
+    print("执行操作序列：")
     print("  1. 按下右键")
     print("  2. 按下右键")
     print("  3. 按下左键")
