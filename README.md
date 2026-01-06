@@ -16,6 +16,23 @@
 pip install -r requirements.txt
 ```
 
+## 生成卖游戏币收益柱状图（PNG）
+
+1) 把网站返回的 JSON 原样保存为 `sales.json`（UTF-8）。
+
+2) 生成柱状图：
+
+```bash
+python sales_bar_chart.py --input sales.json --output sales_bar_chart.png
+```
+
+如果图里的中文显示为方块，请在系统安装中文字体（如 `Noto Sans CJK SC` / `WenQuanYi Zen Hei` / `SimHei`），脚本会自动优先选用可用字体。
+
+可选参数：
+
+- `--mode both|order|daily`：同时输出两张子图 / 只画单笔 / 只画按天汇总
+- `--title "你的标题"`：自定义图表标题
+
 ## 运行程序
 
 ```bash
