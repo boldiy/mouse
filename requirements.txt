@@ -1,2 +1,6 @@
-pynput==1.7.6
+# 鼠标侧键脚本主要面向 Windows；Linux 下会拉取 evdev 编译依赖（需要 Python 开发头文件）。
+pynput==1.7.6; platform_system == "Windows"
+
+# 生成收益柱状图
+matplotlib==3.10.0
 
